@@ -1,15 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import MovieCard from "./MovieCard";
-
-interface Movie {
-  id: number;
-  title: string;
-  poster: string;
-  rating: number;
-  votes: string;
-  genres: string[];
-  language: string;
-}
+import { Movie } from "@/hooks/useMovies";
 
 interface MovieSectionProps {
   title: string;
@@ -18,6 +9,8 @@ interface MovieSectionProps {
 }
 
 const MovieSection = ({ title, subtitle, movies }: MovieSectionProps) => {
+  if (movies.length === 0) return null;
+
   return (
     <section className="py-10">
       <div className="container mx-auto px-4">
@@ -41,15 +34,7 @@ const MovieSection = ({ title, subtitle, movies }: MovieSectionProps) => {
         {/* Movies Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6">
           {movies.map((movie) => (
-            <MovieCard
-              key={movie.id}
-              title={movie.title}
-              poster={movie.poster}
-              rating={movie.rating}
-              votes={movie.votes}
-              genres={movie.genres}
-              language={movie.language}
-            />
+            <MovieCard key={movie.id} movie={movie} />
           ))}
         </div>
       </div>
