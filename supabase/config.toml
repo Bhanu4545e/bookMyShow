@@ -1,0 +1,4 @@
+project_id = "qirqohbxetxolyzwjrgj"
+
+[functions.update-availability]
+verify_jwt = false
