@@ -14,6 +14,8 @@ export interface Booking {
   payment_status: "pending" | "paid" | "cancelled";
   created_at: string;
   updated_at: string;
+   showtime_id?: string;
+   selected_seats?: { row: number; seat: number; label: string }[];
   movie?: {
     title: string;
     poster_url: string | null;
@@ -105,6 +107,41 @@ export const useBookings = () => {
     }
   };
 
+   const createBookingWithSeats = async (
+     movieId: string,
+     seats: number,
+     totalAmount: number,
+     showTime: string,
+     showtimeId: string,
+     selectedSeats: { row: number; seat: number; label: string }[]
+   ) => {
+     if (!user) {
+       return { error: new Error("You must be logged in to book") };
+     }
+ 
+     try {
+       const { data, error } = await supabase
+         .from("bookings")
+         .insert({
+           user_id: user.id,
+           movie_id: movieId,
+           seats,
+           total_amount: totalAmount,
+           show_time: showTime,
+           payment_status: "pending",
+           showtime_id: showtimeId,
+           selected_seats: selectedSeats,
+         })
+         .select()
+         .single();
+ 
+       if (error) throw error;
+       return { data, error: null };
+     } catch (err) {
+       return { data: null, error: err as Error };
+     }
+   };
+ 
   const processPayment = async (bookingId: string): Promise<boolean> => {
     // Simulate payment processing delay
     await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -134,6 +171,7 @@ export const useBookings = () => {
     bookings,
     loading,
     createBooking,
+     createBookingWithSeats,
     processPayment,
     refetch: fetchBookings,
   };
