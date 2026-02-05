@@ -1,4 +1,5 @@
- import { useEffect, useState } from "react";
+ import { useEffect, useState, useCallback } from "react";
+ import { format } from "date-fns";
  import { supabase } from "@/integrations/supabase/client";
  
  export interface Theater {
@@ -31,6 +32,7 @@
    const [theaters, setTheaters] = useState<Theater[]>([]);
    const [showtimes, setShowtimes] = useState<Showtime[]>([]);
    const [loading, setLoading] = useState(true);
+   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
  
    const fetchTheaters = async () => {
      try {
@@ -46,8 +48,10 @@
      }
    };
  
-   const fetchShowtimesForMovie = async (movieId: string) => {
+   const fetchShowtimesForMovie = useCallback(async (movieId: string, date: Date) => {
+     setLoading(true);
      try {
+       const dateStr = format(date, "yyyy-MM-dd");
        const { data, error } = await supabase
          .from("showtimes")
          .select(`
@@ -55,17 +59,18 @@
            theater:theaters(*)
          `)
          .eq("movie_id", movieId)
-         .eq("show_date", new Date().toISOString().split("T")[0])
+         .eq("show_date", dateStr)
          .order("show_time");
  
        if (error) throw error;
        setShowtimes(data as Showtime[]);
      } catch (err) {
        console.error("Failed to fetch showtimes:", err);
+       setShowtimes([]);
      } finally {
        setLoading(false);
      }
-   };
+   }, []);
  
    const fetchSeatReservations = async (showtimeId: string): Promise<SeatReservation[]> => {
      try {
@@ -111,11 +116,15 @@
    useEffect(() => {
      fetchTheaters();
      if (movieId) {
-       fetchShowtimesForMovie(movieId);
+       fetchShowtimesForMovie(movieId, selectedDate);
      } else {
        setLoading(false);
      }
-   }, [movieId]);
+   }, [movieId, selectedDate, fetchShowtimesForMovie]);
+ 
+   const changeDate = useCallback((date: Date) => {
+     setSelectedDate(date);
+   }, []);
  
    // Group showtimes by theater
    const showtimesByTheater = showtimes.reduce((acc, st) => {
@@ -135,8 +144,10 @@
      showtimes,
      showtimesByTheater,
      loading,
+     selectedDate,
+     changeDate,
      fetchSeatReservations,
      reserveSeats,
-     refetch: () => movieId && fetchShowtimesForMovie(movieId),
+     refetch: () => movieId && fetchShowtimesForMovie(movieId, selectedDate),
    };
  };
