@@ -22,7 +22,9 @@ export type Database = {
           movie_id: string
           payment_status: Database["public"]["Enums"]["booking_status"] | null
           seats: number
+          selected_seats: Json | null
           show_time: string
+          showtime_id: string | null
           total_amount: number
           updated_at: string
           user_id: string
@@ -34,7 +36,9 @@ export type Database = {
           movie_id: string
           payment_status?: Database["public"]["Enums"]["booking_status"] | null
           seats?: number
+          selected_seats?: Json | null
           show_time: string
+          showtime_id?: string | null
           total_amount: number
           updated_at?: string
           user_id: string
@@ -46,7 +50,9 @@ export type Database = {
           movie_id?: string
           payment_status?: Database["public"]["Enums"]["booking_status"] | null
           seats?: number
+          selected_seats?: Json | null
           show_time?: string
+          showtime_id?: string | null
           total_amount?: number
           updated_at?: string
           user_id?: string
@@ -57,6 +63,13 @@ export type Database = {
             columns: ["movie_id"]
             isOneToOne: false
             referencedRelation: "movies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bookings_showtime_id_fkey"
+            columns: ["showtime_id"]
+            isOneToOne: false
+            referencedRelation: "showtimes"
             referencedColumns: ["id"]
           },
         ]
@@ -144,6 +157,132 @@ export type Database = {
           email?: string
           full_name?: string | null
           id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      seat_reservations: {
+        Row: {
+          booking_id: string | null
+          created_at: string
+          id: string
+          row_number: number
+          seat_number: number
+          showtime_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          booking_id?: string | null
+          created_at?: string
+          id?: string
+          row_number: number
+          seat_number: number
+          showtime_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          booking_id?: string | null
+          created_at?: string
+          id?: string
+          row_number?: number
+          seat_number?: number
+          showtime_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seat_reservations_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "seat_reservations_showtime_id_fkey"
+            columns: ["showtime_id"]
+            isOneToOne: false
+            referencedRelation: "showtimes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      showtimes: {
+        Row: {
+          created_at: string
+          id: string
+          movie_id: string
+          price_multiplier: number
+          show_date: string
+          show_time: string
+          theater_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          movie_id: string
+          price_multiplier?: number
+          show_date?: string
+          show_time: string
+          theater_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          movie_id?: string
+          price_multiplier?: number
+          show_date?: string
+          show_time?: string
+          theater_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "showtimes_movie_id_fkey"
+            columns: ["movie_id"]
+            isOneToOne: false
+            referencedRelation: "movies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "showtimes_theater_id_fkey"
+            columns: ["theater_id"]
+            isOneToOne: false
+            referencedRelation: "theaters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      theaters: {
+        Row: {
+          created_at: string
+          id: string
+          location: string
+          name: string
+          seats_per_row: number
+          total_rows: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          location: string
+          name: string
+          seats_per_row?: number
+          total_rows?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          location?: string
+          name?: string
+          seats_per_row?: number
+          total_rows?: number
           updated_at?: string
         }
         Relationships: []

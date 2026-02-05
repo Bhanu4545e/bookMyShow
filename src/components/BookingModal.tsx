@@ -1,10 +1,15 @@
-import { useState } from "react";
+ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { X, Minus, Plus, Calendar, Clock, CreditCard, Loader2, CheckCircle } from "lucide-react";
+ import { X, Users } from "lucide-react";
 import { Movie } from "@/hooks/useMovies";
-import { useBookings } from "@/hooks/useBookings";
+ import { useBookings, Booking } from "@/hooks/useBookings";
 import { useAuth } from "@/contexts/AuthContext";
-import { Button } from "@/components/ui/button";
+ import { useTheaters, Showtime, Theater, SeatReservation } from "@/hooks/useTheaters";
+ import TheaterShowtimes from "@/components/booking/TheaterShowtimes";
+ import SeatSelection from "@/components/booking/SeatSelection";
+ import TicketCounter from "@/components/booking/TicketCounter";
+ import PaymentStep from "@/components/booking/PaymentStep";
+ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
 interface BookingModalProps {
@@ -13,20 +18,24 @@ interface BookingModalProps {
   onClose: () => void;
 }
 
-const SHOW_TIMES = ["10:00 AM", "1:30 PM", "4:00 PM", "7:30 PM", "10:00 PM"];
-
 const BookingModal = ({ movie, isOpen, onClose }: BookingModalProps) => {
   const [seats, setSeats] = useState(1);
-  const [selectedTime, setSelectedTime] = useState(SHOW_TIMES[2]);
-  const [step, setStep] = useState<"select" | "payment" | "processing" | "success">("select");
+   const [step, setStep] = useState<"tickets" | "theaters" | "seats" | "payment" | "processing" | "success">("tickets");
+   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null);
+   const [selectedTheater, setSelectedTheater] = useState<Theater | null>(null);
+   const [selectedSeats, setSelectedSeats] = useState<{ row: number; seat: number; label: string }[]>([]);
+   const [reservedSeats, setReservedSeats] = useState<SeatReservation[]>([]);
+   const [loadingSeats, setLoadingSeats] = useState(false);
+ 
   const { user } = useAuth();
-  const { createBooking, processPayment } = useBookings();
+   const { createBooking, processPayment, createBookingWithSeats } = useBookings();
+   const { showtimesByTheater, loading: loadingShowtimes, fetchSeatReservations, reserveSeats: reserveSeatsFn } = useTheaters(movie.id);
   const { toast } = useToast();
   const navigate = useNavigate();
 
   const totalAmount = seats * movie.ticket_price;
 
-  const handleBook = async () => {
+   const handleProceedToTheaters = () => {
     if (!user) {
       toast({
         variant: "destructive",
@@ -37,18 +46,37 @@ const BookingModal = ({ movie, isOpen, onClose }: BookingModalProps) => {
       navigate("/auth");
       return;
     }
+     setStep("theaters");
+   };
 
-    setStep("payment");
+   const handleSelectShowtime = async (showtime: Showtime, theater: Theater) => {
+     setSelectedShowtime(showtime);
+     setSelectedTheater(theater);
+     setLoadingSeats(true);
+     setStep("seats");
+ 
+     const reserved = await fetchSeatReservations(showtime.id);
+     setReservedSeats(reserved);
+     setLoadingSeats(false);
+   };
+ 
+   const handleSelectSeats = (selected: { row: number; seat: number; label: string }[]) => {
+     setSelectedSeats(selected);
+     setStep("payment");
   };
 
   const handlePayment = async () => {
+     if (!selectedShowtime || !selectedTheater) return;
+ 
     setStep("processing");
 
-    const { data: booking, error } = await createBooking(
+     const { data: booking, error } = await createBookingWithSeats(
       movie.id,
       seats,
       totalAmount,
-      selectedTime
+       selectedShowtime.show_time,
+       selectedShowtime.id,
+       selectedSeats
     );
 
     if (error || !booking) {
@@ -57,28 +85,50 @@ const BookingModal = ({ movie, isOpen, onClose }: BookingModalProps) => {
         title: "Booking Failed",
         description: error?.message || "Failed to create booking. Please try again.",
       });
-      setStep("select");
+       setStep("seats");
       return;
     }
 
-    const paymentSuccess = await processPayment(booking.id);
+     // Reserve the seats
+     const seatsReserved = await reserveSeatsFn(
+       selectedShowtime.id,
+       selectedSeats.map((s) => ({ row: s.row, seat: s.seat })),
+       booking.id
+     );
 
-    if (paymentSuccess) {
-      setStep("success");
-    } else {
+     if (seatsReserved) {
+       const paymentSuccess = await processPayment(booking.id);
+ 
+       if (paymentSuccess) {
+         setStep("success");
+       } else {
+         toast({
+           variant: "destructive",
+           title: "Payment Failed",
+           description: "Payment processing failed. Please try again.",
+         });
+         setStep("seats");
+       }
+     } else {
       toast({
         variant: "destructive",
-        title: "Payment Failed",
-        description: "Payment processing failed. Please try again.",
+         title: "Seat Reservation Failed",
+         description: "Could not reserve seats. They may have been taken. Please try again.",
       });
-      setStep("select");
+       setStep("seats");
+       // Refresh seats
+       const reserved = await fetchSeatReservations(selectedShowtime.id);
+       setReservedSeats(reserved);
     }
   };
 
   const handleClose = () => {
-    setStep("select");
+     setStep("tickets");
     setSeats(1);
-    setSelectedTime(SHOW_TIMES[2]);
+     setSelectedShowtime(null);
+     setSelectedTheater(null);
+     setSelectedSeats([]);
+     setReservedSeats([]);
     onClose();
   };
 
@@ -116,54 +166,15 @@ const BookingModal = ({ movie, isOpen, onClose }: BookingModalProps) => {
 
         {/* Content */}
         <div className="p-6">
-          {step === "select" && (
+           {step === "tickets" && (
             <>
-              {/* Show Times */}
+               {/* Number of Tickets */}
               <div className="mb-6">
                 <label className="flex items-center gap-2 text-sm font-medium text-foreground mb-3">
-                  <Clock className="w-4 h-4" />
-                  Select Show Time
+                   <Users className="w-4 h-4" />
+                   How many tickets?
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  {SHOW_TIMES.map((time) => (
-                    <button
-                      key={time}
-                      onClick={() => setSelectedTime(time)}
-                      className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                        selectedTime === time
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-secondary text-foreground hover:bg-muted"
-                      }`}
-                    >
-                      {time}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Seats */}
-              <div className="mb-6">
-                <label className="flex items-center gap-2 text-sm font-medium text-foreground mb-3">
-                  <Calendar className="w-4 h-4" />
-                  Number of Seats
-                </label>
-                <div className="flex items-center gap-4">
-                  <button
-                    onClick={() => setSeats(Math.max(1, seats - 1))}
-                    className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center text-foreground hover:bg-muted transition-colors"
-                  >
-                    <Minus className="w-4 h-4" />
-                  </button>
-                  <span className="text-2xl font-bold text-foreground w-12 text-center">
-                    {seats}
-                  </span>
-                  <button
-                    onClick={() => setSeats(Math.min(10, seats + 1))}
-                    className="w-10 h-10 rounded-lg bg-secondary flex items-center justify-center text-foreground hover:bg-muted transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
+                 <TicketCounter count={seats} onCountChange={setSeats} />
               </div>
 
               {/* Price Summary */}
@@ -178,85 +189,47 @@ const BookingModal = ({ movie, isOpen, onClose }: BookingModalProps) => {
                 </div>
               </div>
 
-              <Button onClick={handleBook} className="w-full" size="lg">
-                Proceed to Payment
+               <Button onClick={handleProceedToTheaters} className="w-full" size="lg">
+                 Select Theater & Showtime
               </Button>
             </>
           )}
 
-          {step === "payment" && (
-            <>
-              <div className="text-center mb-6">
-                <CreditCard className="w-12 h-12 text-primary mx-auto mb-4" />
-                <h3 className="text-lg font-bold text-foreground mb-2">Payment Details</h3>
-                <p className="text-muted-foreground text-sm">
-                  This is a mock payment. Click "Pay Now" to simulate payment.
-                </p>
-              </div>
-
-              <div className="bg-secondary/50 rounded-xl p-4 mb-6">
-                <div className="flex justify-between text-sm text-muted-foreground mb-1">
-                  <span>{movie.title}</span>
-                  <span>{selectedTime}</span>
-                </div>
-                <div className="flex justify-between text-sm text-muted-foreground mb-2">
-                  <span>{seats} seat(s)</span>
-                  <span>Today</span>
-                </div>
-                <div className="border-t border-border pt-2 mt-2 flex justify-between text-lg font-bold text-foreground">
-                  <span>Total</span>
-                  <span className="text-primary">₹{totalAmount}</span>
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <Button
-                  variant="outline"
-                  onClick={() => setStep("select")}
-                  className="flex-1"
-                >
-                  Back
-                </Button>
-                <Button onClick={handlePayment} className="flex-1">
-                  Pay Now
-                </Button>
-              </div>
-            </>
+           {step === "theaters" && (
+             <TheaterShowtimes
+               movieTitle={movie.title}
+               showtimesByTheater={showtimesByTheater}
+               loading={loadingShowtimes}
+               onSelectShowtime={handleSelectShowtime}
+             />
           )}
 
-          {step === "processing" && (
-            <div className="text-center py-8">
-              <Loader2 className="w-12 h-12 text-primary mx-auto mb-4 animate-spin" />
-              <h3 className="text-lg font-bold text-foreground mb-2">Processing Payment...</h3>
-              <p className="text-muted-foreground text-sm">
-                Please wait while we confirm your booking.
-              </p>
-            </div>
+           {step === "seats" && selectedTheater && selectedShowtime && (
+             <SeatSelection
+               theater={selectedTheater}
+               showtimeId={selectedShowtime.id}
+               maxSeats={seats}
+               reservedSeats={reservedSeats}
+               loading={loadingSeats}
+               onSelectSeats={handleSelectSeats}
+               onBack={() => setStep("theaters")}
+             />
           )}
 
-          {step === "success" && (
-            <div className="text-center py-8">
-              <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-              <h3 className="text-xl font-bold text-foreground mb-2">Booking Confirmed!</h3>
-              <p className="text-muted-foreground text-sm mb-6">
-                Your tickets for {movie.title} have been booked successfully.
-              </p>
-              <div className="bg-secondary/50 rounded-xl p-4 mb-6 text-left">
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <span className="text-muted-foreground">Movie:</span>
-                  <span className="text-foreground font-medium">{movie.title}</span>
-                  <span className="text-muted-foreground">Show Time:</span>
-                  <span className="text-foreground font-medium">{selectedTime}</span>
-                  <span className="text-muted-foreground">Seats:</span>
-                  <span className="text-foreground font-medium">{seats}</span>
-                  <span className="text-muted-foreground">Amount Paid:</span>
-                  <span className="text-primary font-bold">₹{totalAmount}</span>
-                </div>
-              </div>
-              <Button onClick={handleClose} className="w-full">
-                Done
-              </Button>
-            </div>
+           {(step === "payment" || step === "processing" || step === "success") &&
+             selectedTheater &&
+             selectedShowtime && (
+               <PaymentStep
+                 movie={movie}
+                 theater={selectedTheater}
+                 showtime={selectedShowtime}
+                 seats={selectedSeats}
+                 totalAmount={totalAmount}
+                 step={step}
+                 onPay={handlePayment}
+                 onBack={() => setStep("seats")}
+                 onClose={handleClose}
+               />
           )}
         </div>
       </div>
